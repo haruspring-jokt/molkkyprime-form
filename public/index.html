@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>試合速報フォーム | MKPL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap">
+  <link rel="stylesheet" href="https://molkkyprime.com/my-bulma-project.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="container"><a href="https://molkkyprime.com/" class="brand"><img
+          src="https://molkkyprime.com/asset/logo.png" alt="モルック関東プライムリーグ"></a></div>
+  </header>
+  <main class="container content-area">
+    <div class="page-heading">
+      <p class="eyebrow">MATCH REPORT</p>
+      <h1 class="title">試合速報フォーム</h1>
+      <p>ホームクラブの代表者が送信してください。アウェイクラブからの送信は不要です。</p>
+      <p>試合前後の選手写真とスコアシート写真は、Discordの試合チャンネルへアップロードしてください。</p>
+    </div>
+    <div class="notification is-warning is-light"><strong>画面検証用の仮実装です。</strong>
+      送信・シートへの書き込みはできません。表示される試合情報は公式サイトのJSONに基づきます。</div>
+    <div id="load-error" class="notification is-danger is-light" hidden role="alert"></div>
+    <form id="form">
+      <section class="box">
+        <h2 class="section-title"><span>01</span> 送信者情報</h2>
+        <div class="columns">
+          <div class="column"><label class="label" for="sender">送信者名 <em>必須</em></label><input class="input" id="sender"
+              required maxlength="100" autocomplete="name"></div>
+          <div class="column"><label class="label" for="email">メールアドレス <em>必須</em></label><input class="input"
+              id="email" type="email" required maxlength="254" autocomplete="email"></div>
+        </div>
+      </section>
+      <section class="box">
+        <h2 class="section-title"><span>02</span> 試合の選択</h2>
+        <div class="columns is-multiline">
+          <div class="column is-half"><label class="label" for="season">シーズン</label>
+            <div class="select is-fullwidth"><select id="season"></select></div>
+          </div>
+          <div class="column is-half"><label class="label" for="division">ディビジョン</label>
+            <div class="select is-fullwidth"><select id="division">
+                <option value="yukshi">ユクシ</option>
+                <option value="challenge">チャレンジ</option>
+              </select></div>
+          </div>
+          <div class="column is-half"><label class="label" for="home">ホームクラブ</label>
+            <div class="select is-fullwidth"><select id="home"></select></div>
+          </div>
+          <div class="column is-half"><label class="label" for="away">アウェイクラブ</label>
+            <div class="select is-fullwidth"><select id="away"></select></div>
+          </div>
+          <div class="column is-full"><label class="label" for="match">試合 <em>必須</em></label>
+            <div class="select is-fullwidth"><select id="match" required></select></div>
+            <p class="help">開催日時順に表示しています。終了済みの試合も選択できます。</p>
+          </div>
+        </div>
+        <div id="match-warning" class="notification is-warning is-light" hidden>公式サイト上では終了済みの試合です。訂正としての受付は仮実装では行えません。
+        </div>
+      </section>
+      <section class="box">
+        <h2 class="section-title"><span>03</span> 出場選手</h2>
+        <p class="section-help">1セットでも出場した選手を各クラブ3〜6名選択してください。ベンチ入りのみの選手は除きます。</p>
+        <div id="players">
+          <p class="has-text-grey">試合を選択すると選手が表示されます。</p>
+        </div>
+      </section>
+      <section class="box">
+        <h2 class="section-title"><span>04</span> セット内訳・得点</h2>
+        <p class="section-help">3フォルトで敗退した場合は0点、勝利した場合は50点を入力してください。</p>
+        <h3 class="label">セット</h3>
+        <div class="columns is-mobile">
+          <div class="column"><label class="label" for="home-sets">ホーム</label>
+            <div class="select is-fullwidth"><select id="home-sets" required></select></div>
+          </div>
+          <div class="column"><label class="label" for="away-sets">アウェイ</label>
+            <div class="select is-fullwidth"><select id="away-sets" required></select></div>
+          </div>
+        </div>
+        <div id="score-section" hidden>
+          <h3 class="label">セット別得点</h3>
+          <div class="score-row score-headings" aria-hidden="true"><span></span><span>ホーム</span><span>アウェイ</span></div>
+          <div id="scores"></div>
+          <div id="score-errors" class="help is-danger" aria-live="polite"></div>
+        </div>
+      </section>
+      <section class="box">
+        <h2 class="section-title"><span>05</span> 備考</h2><textarea id="note" class="textarea" rows="3" maxlength="2000"
+          placeholder="備考があれば入力してください"></textarea>
+      </section>
+      <div id="form-errors" class="notification is-danger is-light" role="alert" hidden></div>
+      <div class="has-text-centered has-text-light"><button class="button is-primary is-medium submit-button has-text-light"
+          type="submit">入力内容を確認する</button></div>
+    </form>
+  </main>
+  <dialog id="confirm">
+    <div class="modal-content-box">
+      <h2 class="title is-4">入力内容の確認</h2>
+      <div id="summary"></div>
+      <p class="help">仮実装のため、送信ボタンは利用できません。</p>
+      <div class="buttons mt-5"><button id="back" class="button" type="button">入力に戻る</button><button
+          class="button is-primary has-text-light" type="button" disabled>送信できません</button></div>
+    </div>
+  </dialog>
+  <footer class="footer">
+    <div class="content has-text-centered">molkkyprime.com</div>
+  </footer>
+  <script type="module" src="/app.js"></script>
+</body>
+
+</html>
