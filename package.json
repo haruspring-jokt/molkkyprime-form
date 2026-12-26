@@ -1,0 +1,28 @@
+{
+  "name": "molkkyprime-form",
+  "version": "1.0.0",
+  "description": "モルック関東プライムリーグ（MKPL）の試合速報フォームです。 現行のGoogleフォーム（ユクシ／チャレンジ別）を置き換える自作フォームで、 `form.molkkyprime.com` に配置し、Cloud Runで配信・受付します。",
+  "scripts": {
+    "build": "tsc",
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "start": "node dist/main.js",
+    "test": "npm run build && node --test dist/validation.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haruspring-jokt/molkkyprime-form.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/haruspring-jokt/molkkyprime-form/issues"
+  },
+  "homepage": "https://github.com/haruspring-jokt/molkkyprime-form#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
