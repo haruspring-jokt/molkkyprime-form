@@ -56,7 +56,7 @@ function refreshMatches() {
   list.sort((a, b) => {
     const aDate = a.date ? Date.parse(a.date) : Number.POSITIVE_INFINITY;
     const bDate = b.date ? Date.parse(b.date) : Number.POSITIVE_INFINITY;
-    return aDate - bDate || (a.time || '').localeCompare(b.time || '');
+    return Number(a.isdone) - Number(b.isdone) || aDate - bDate || (a.time || '').localeCompare(b.time || '');
   });
   options(match, list.map(m => [m.gid, matchLabel(m)]), '試合を選択してください', match.value);
   refreshPlayers();

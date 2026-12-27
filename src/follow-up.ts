@@ -1,7 +1,7 @@
 import type { SubmissionState } from './firestore-store.js';
-import { areFormFlagsEnabled, playerNames } from './sheets.js';
+import { areFormFlagsEnabled } from './sheets.js';
 import type { FormFlags } from './sheets.js';
-import type { ScheduleMatch, SubmissionMaster, SubmissionPayload } from './submission.js';
+import type { ScheduleMatch, SubmissionPayload } from './submission.js';
 
 type Outcome = { status: '完了' | '失敗' | '成否不明'; error: string };
 type Checkpoint = (state: SubmissionState) => Promise<void>;
@@ -89,33 +89,48 @@ export async function updateJson(submissionId: string): Promise<Outcome> {
   return { status: '完了', error: '' };
 }
 
-export function discordContent(submission: SubmissionPayload, master: SubmissionMaster, match: ScheduleMatch): string {
+function discordEmbed(submission: SubmissionPayload, match: ScheduleMatch, receivedAt: string) {
   if (!match.hcn || !match.acn) throw new Error('試合のクラブ名がマスターデータにありません。');
-  const homePlayers = playerNames(master.players, submission.homePlayerIds).join('、');
-  const awayPlayers = playerNames(master.players, submission.awayPlayerIds).join('、');
+  const timestamp = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).format(new Date(receivedAt));
+  const home = '<:home:1159179846865874944>';
+  const away = '<:away:1159179884119678854>';
   const scores = submission.sets.map((set, index) =>
-    `第${index + 1}セット: ${set.homePoints} - ${set.awayPoints}`).join('\n');
-  const content = [
-    `【試合結果速報】${submission.division === 'yukshi' ? 'ユクシ' : 'チャレンジ'}`,
-    `試合ID: ${submission.matchId} / 第${match.sec}節`,
-    `${match.hcn} ${submission.homeSets} - ${submission.awaySets} ${match.acn}`,
-    scores,
-    `${match.hcn} 出場選手: ${homePlayers}`,
-    `${match.acn} 出場選手: ${awayPlayers}`
-  ].join('\n');
-  if (content.length > 2000) throw new Error('Discord速報が文字数制限を超えています。');
-  return content;
+    `<${index + 1}> ${home} ${set.homePoints} - ${set.awayPoints} ${away}`).join('\n');
+  const embed = {
+    title: submission.division === 'yukshi'
+      ? '<:yksi:1344657285821184128> プライムユクシ 試合速報'
+      : '<:challenge:1344657403156889712> プライムチャレンジ 試合速報',
+    color: submission.division === 'yukshi' ? 0x0092ef : 0x91c39b,
+    description: `【試合】 ${match.sec}節 ${match.hcn} ${match.acn}`,
+    fields: [
+      { name: '結果', value: `${home} ホーム ${match.hcn} ${submission.homeSets} - ${submission.awaySets} アウェイ ${match.acn} ${away}`, inline: false },
+      { name: 'スコア', value: scores, inline: false },
+      { name: '送信日時', value: timestamp, inline: true },
+      { name: '送信者', value: submission.senderName, inline: true },
+      { name: '結果ページ', value: `https://www.molkkyprime.com/match/?gid=${encodeURIComponent(submission.matchId)}`, inline: false },
+      { name: '順位表', value: 'https://www.molkkyprime.com/schedule/', inline: false }
+    ]
+  };
+  const length = embed.title.length + embed.description.length +
+    embed.fields.reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+  if (embed.description.length > 4096 || embed.fields.some(field => field.value.length > 1024) || length > 6000) {
+    throw new Error('Discord速報が文字数制限を超えています。');
+  }
+  return embed;
 }
 
-export async function postDiscord(submission: SubmissionPayload, master: SubmissionMaster, match: ScheduleMatch): Promise<Outcome> {
+export async function postDiscord(submission: SubmissionPayload, match: ScheduleMatch, receivedAt: string): Promise<Outcome> {
   let url: string;
-  let content: string;
+  let embed: ReturnType<typeof discordEmbed>;
   try {
     const key = submission.division === 'yukshi' ? 'DISCORD_WEBHOOK_URL_YUKSHI' : 'DISCORD_WEBHOOK_URL_CHALLENGE';
     const webhook = new URL(endpoint(key));
     webhook.searchParams.set('wait', 'true');
     url = webhook.toString();
-    content = discordContent(submission, master, match);
+    embed = discordEmbed(submission, match, receivedAt);
   } catch (error) {
     return { status: '失敗', error: message(error) };
   }
@@ -124,7 +139,7 @@ export async function postDiscord(submission: SubmissionPayload, master: Submiss
     response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
       redirect: 'error',
       signal: AbortSignal.timeout(30_000)
     });
@@ -160,7 +175,6 @@ function addError(existing: string, detail: string): string {
 export async function runFollowUp(
   initial: SubmissionState,
   submission: SubmissionPayload,
-  master: SubmissionMaster,
   match: ScheduleMatch,
   dependencies: {
     readFlags: () => Promise<FormFlags>;
@@ -226,7 +240,7 @@ export async function runFollowUp(
       await save({ discordStatus: 'スキップ（訂正）' });
     } else {
       await save({ discordStatus: '実行中' });
-      const outcome = await (dependencies.postDiscord ?? postDiscord)(submission, master, match);
+      const outcome = await (dependencies.postDiscord ?? postDiscord)(submission, match, state.receivedAt);
       await save({
         discordStatus: outcome.status,
         error: addError(state.error, outcome.status === '完了' ? '' : `Discord投稿: ${outcome.error}`)
