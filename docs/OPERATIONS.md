@@ -69,6 +69,26 @@
 - [ ] 失敗時の再実行手順を確認
 - [ ] 共有されたWebhook URLを無効化し、新しいURLをSecret Manager等へ設定
 
+### 設定と失敗時の対応
+
+- `API_GAS_WEBHOOK_URL`、`API_GAS_SHARED_SECRET`、`DISCORD_WEBHOOK_URL` を
+  環境変数として設定し、共有シークレットとWebhook URLはSecret Managerから注入する。
+  実行サービスアカウントに必要なシークレットの参照権限を付ける。
+- GASへ `secret` と `submissionId` をJSONでPOSTする。GAS側の
+  `GAS_SHARED_SECRET` と共有シークレットが一致し、`uploadAllfiles()` が
+  6種のJSONを更新することを本番切替前に確認する。応答の `ok` と
+  `submissionId` を確認する。
+- 両フラグON時はJSON更新後にDiscordへ投稿し、JSON更新が失敗してもDiscordは実行する。
+  訂正ではDiscordを自動投稿しない。結果とエラーは「結果受付」を確認する。
+- JSON更新の通信断・タイムアウト等による成否不明は最大3回試行する。
+  明示的な失敗や上限到達後は自動再実行せず、原因とGCSへの反映を確認して運営側で対応する。
+- Discordは `wait=true` の応答で投稿を確認する。通信断・タイムアウトや不正な応答、
+  サーバーエラーは成否不明とし、自動再投稿しない。Discord上の投稿有無を確認し、
+  必要なら運営側で手動対応する。訂正も同様に手動対応する。
+- 完了した受付は同じ `submissionId` で再送しても各段階を再実行しない。
+  受付記録や外部サービスの結果を確認せずにFirestoreの記録を削除したり、
+  新しい `submissionId` で再送したりしない。
+
 ## リリース前確認
 
 - [ ] 要件定義（docs/REQUIREMENTS.md）の受け入れ条件をすべて確認

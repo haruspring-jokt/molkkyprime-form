@@ -1,6 +1,7 @@
 import { claimMatchLock, claimSubmission, releaseMatchLock, updateSubmissionState } from './firestore-store.js';
 import type { SubmissionState } from './firestore-store.js';
-import { areFormFlagsEnabled, playerNames, readFormFlags, resultExists, verifyGame, writeResult, writeSubmissionLog } from './sheets.js';
+import { playerNames, readFormFlags, resultExists, verifyGame, writeResult, writeSubmissionLog } from './sheets.js';
+import { runFollowUp } from './follow-up.js';
 import type { ResultRow } from './result-row.js';
 import type { SubmissionLogRow } from './submission-log.js';
 import {
@@ -112,7 +113,7 @@ export async function processSubmission(
     result = makeResult(submission, master, state.receivedAt);
     await writeSubmissionLog(
       submission.division,
-      makeLog(submission, state, correction, '処理中', '判定待ち', '判定待ち', '')
+      makeLog(submission, state, correction, '処理中', state.jsonStatus, state.discordStatus, state.error)
     );
     logCreated = true;
 
@@ -122,7 +123,7 @@ export async function processSubmission(
       await updateSubmissionState(state);
       await writeSubmissionLog(
         submission.division,
-        makeLog(submission, state, correction, '処理中', '判定待ち', '判定待ち', '')
+        makeLog(submission, state, correction, '処理中', state.jsonStatus, state.discordStatus, state.error)
       );
     }
     if (correction !== '新規' && correction !== '訂正') {
@@ -137,38 +138,33 @@ export async function processSubmission(
     });
     gameVerified = true;
 
-    let jsonStatus: string;
-    let discordStatus: string;
-    let error = '';
-    try {
-      const flags = await readFormFlags(submission.division);
-      if (!areFormFlagsEnabled(flags)) {
-        jsonStatus = 'スキップ（フラグOFF）';
-        discordStatus = 'スキップ（フラグOFF）';
-      } else {
-        jsonStatus = '未接続（未実行）';
-        discordStatus = '未接続（未実行）';
-        error = '両フラグがONですが、JSON更新・Discord投稿の処理は未接続のため実行していません。';
-      }
-    } catch (flagError) {
-      jsonStatus = 'スキップ（設定読取失敗）';
-      discordStatus = 'スキップ（設定読取失敗）';
-      error = flagError instanceof Error ? flagError.message : 'フォーム設定を読み取れませんでした。';
-    }
-
     state = {
       ...state,
-      status: 'completed',
       correction,
       sheetStatus: '完了',
-      jsonStatus,
-      discordStatus,
-      error,
-      leaseUntil: ''
+      error: state.jsonStatus === '未実行' && state.discordStatus === '未実行' ? '' : state.error
     };
+    const match = scheduleFor(master, submission.division).find(item => item.gid === submission.matchId);
+    if (!match) throw new Error('送信対象の試合が公式マスターデータから見つかりません。');
+    state = await runFollowUp(state, submission, master, match, {
+      readFlags: () => readFormFlags(submission.division),
+      checkpoint: async next => {
+        state = next;
+        await updateSubmissionState(state);
+        await writeSubmissionLog(
+          submission.division,
+          makeLog(submission, state, correction, state.sheetStatus, state.jsonStatus, state.discordStatus, state.error)
+        );
+        if (!(Date.parse(state.leaseUntil) > Date.now())) {
+          throw new Error('受付処理のロックが失効しました。');
+        }
+      }
+    });
+
+    state = { ...state, status: 'completed', leaseUntil: '' };
     await writeSubmissionLog(
       submission.division,
-      makeLog(submission, state, correction, state.sheetStatus, jsonStatus, discordStatus, error)
+      makeLog(submission, state, correction, state.sheetStatus, state.jsonStatus, state.discordStatus, state.error)
     );
     await updateSubmissionState(state);
     return responseFromState(state);
@@ -179,26 +175,26 @@ export async function processSubmission(
       status: 'failed',
       correction,
       sheetStatus: !resultWritten ? '失敗' : gameVerified ? '完了（後続記録失敗）' : 'Game反映確認失敗',
-      jsonStatus: 'スキップ（処理失敗）',
-      discordStatus: 'スキップ（処理失敗）',
-      error: message,
+      error: [state.error, message].filter(Boolean).join('\n'),
       leaseUntil: ''
     };
     const followUpErrors: unknown[] = [];
-    if (logCreated) {
+    let stateRecorded = false;
+    try {
+      await updateSubmissionState(state);
+      stateRecorded = true;
+    } catch (stateError) {
+      followUpErrors.push(stateError);
+    }
+    if (logCreated && stateRecorded) {
       try {
         await writeSubmissionLog(
           submission.division,
-          makeLog(submission, state, correction, state.sheetStatus, state.jsonStatus, state.discordStatus, message)
+          makeLog(submission, state, correction, state.sheetStatus, state.jsonStatus, state.discordStatus, state.error)
         );
       } catch (logError) {
         followUpErrors.push(logError);
       }
-    }
-    try {
-      await updateSubmissionState(state);
-    } catch (stateError) {
-      followUpErrors.push(stateError);
     }
     if (followUpErrors.length) {
       throw new AggregateError([error, ...followUpErrors], '送信処理と失敗状態の記録に失敗しました。');
