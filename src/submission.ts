@@ -22,6 +22,8 @@ export interface ScheduleMatch {
   sec: number;
   hcid: string;
   acid: string;
+  hcn?: string;
+  acn?: string;
 }
 
 export interface MasterPlayer {

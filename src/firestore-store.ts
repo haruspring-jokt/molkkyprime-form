@@ -15,11 +15,13 @@ export interface SubmissionState {
   receivedAt: string;
   status: 'processing' | 'completed' | 'failed';
   leaseUntil: string;
+  claimToken: string;
   correction: string;
   sheetStatus: string;
   jsonStatus: string;
   discordStatus: string;
   error: string;
+  jsonAttempts: string;
 }
 
 type FirestoreDocument = {
@@ -67,11 +69,13 @@ function readState(document: FirestoreDocument): SubmissionState {
     receivedAt: value('receivedAt'),
     status,
     leaseUntil: value('leaseUntil'),
+    claimToken: value('claimToken'),
     correction: value('correction'),
     sheetStatus: value('sheetStatus'),
     jsonStatus: value('jsonStatus'),
     discordStatus: value('discordStatus'),
-    error: value('error')
+    error: value('error'),
+    jsonAttempts: value('jsonAttempts')
   };
 }
 
@@ -92,11 +96,13 @@ function initialState(
     receivedAt,
     status: 'processing',
     leaseUntil: new Date(now.getTime() + leaseMilliseconds).toISOString(),
+    claimToken: randomUUID(),
     correction: '',
     sheetStatus: '処理中',
     jsonStatus: '未実行',
     discordStatus: '未実行',
-    error: ''
+    error: '',
+    jsonAttempts: '0'
   };
 }
 
@@ -174,7 +180,7 @@ export async function claimSubmission(
       ...existing,
       status: 'processing',
       leaseUntil: new Date(Date.now() + leaseMilliseconds).toISOString(),
-      error: ''
+      claimToken: randomUUID()
     };
     try {
       await commit(transaction, name, state, { updateTime: document.updateTime });
@@ -188,15 +194,21 @@ export async function claimSubmission(
 }
 
 export async function updateSubmissionState(state: SubmissionState): Promise<void> {
-  await googleApiRequest('Firestore', `${databaseUrl()}:commit`, {
-    method: 'POST',
-    data: {
-      writes: [{
-        update: { name: documentName(state.submissionId), fields: encodedFields(state) },
-        currentDocument: { exists: true }
-      }]
-    }
+  const name = documentName(state.submissionId);
+  const { transaction } = await googleApiRequest<{ transaction: string }>(
+    'Firestore', `${databaseUrl()}:beginTransaction`,
+    { method: 'POST', data: { options: { readWrite: {} } } }
+  );
+  const document = await googleApiRequest<FirestoreDocument>('Firestore', `${firestoreApi}/${name}`, {
+    params: { transaction }
   });
+  const current = readState(document);
+  if (!state.claimToken || current.claimToken !== state.claimToken || current.status !== 'processing' ||
+      !(Date.parse(current.leaseUntil) > Date.now())) {
+    await closeReadTransaction(transaction);
+    throw new Error('受付処理のロックが失効しました。');
+  }
+  await commit(transaction, name, state, { updateTime: document.updateTime });
 }
 
 function matchLockId(division: string, matchId: string): string {
@@ -211,9 +223,12 @@ export async function claimMatchLock(division: string, matchId: string): Promise
 }
 
 export async function releaseMatchLock(state: SubmissionState): Promise<void> {
+  const name = documentName(state.submissionId);
+  const document = await googleApiRequest<FirestoreDocument>('Firestore', `${firestoreApi}/${name}`);
+  if (readState(document).claimToken !== state.claimToken) return;
   await googleApiRequest(
     'Firestore',
-    `${firestoreApi}/${documentName(state.submissionId)}`,
-    { method: 'DELETE' }
+    `${firestoreApi}/${name}`,
+    { method: 'DELETE', params: { 'currentDocument.updateTime': document.updateTime } }
   );
 }
