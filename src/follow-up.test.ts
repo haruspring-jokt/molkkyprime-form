@@ -193,11 +193,15 @@ test('GASの成功応答を検証し、通信失敗は成否不明として扱�
 });
 
 test('Discord速報に試合・得点・選手を含め、メンションを無効にする', async t => {
-  const oldUrl = process.env.DISCORD_WEBHOOK_URL;
-  process.env.DISCORD_WEBHOOK_URL = 'https://discord.example.test/webhook';
+  const oldYukshi = process.env.DISCORD_WEBHOOK_URL_YUKSHI;
+  const oldChallenge = process.env.DISCORD_WEBHOOK_URL_CHALLENGE;
+  process.env.DISCORD_WEBHOOK_URL_YUKSHI = 'https://discord.example.test/yukshi';
+  process.env.DISCORD_WEBHOOK_URL_CHALLENGE = 'https://discord.example.test/challenge';
   try {
+    const destinations: string[] = [];
     t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       assert.equal(new URL(String(url)).searchParams.get('wait'), 'true');
+      destinations.push(new URL(String(url)).pathname);
       const body = JSON.parse(String(init?.body)) as { content: string; allowed_mentions: unknown };
       for (const text of ['GE01', '第7節', 'ホームクラブ', 'アウェイクラブ', '4 - 0', '第4セット: 50 - 20', '選手h1', '選手a3']) {
         assert.ok(body.content.includes(text), text);
@@ -207,14 +211,17 @@ test('Discord速報に試合・得点・選手を含め、メンションを無�
     });
 
     assert.equal((await postDiscord(submission, master, match)).status, '完了');
+    assert.equal((await postDiscord({ ...submission, division: 'challenge' }, master, match)).status, '完了');
+    assert.deepEqual(destinations, ['/yukshi', '/challenge']);
   } finally {
-    if (oldUrl === undefined) delete process.env.DISCORD_WEBHOOK_URL; else process.env.DISCORD_WEBHOOK_URL = oldUrl;
+    if (oldYukshi === undefined) delete process.env.DISCORD_WEBHOOK_URL_YUKSHI; else process.env.DISCORD_WEBHOOK_URL_YUKSHI = oldYukshi;
+    if (oldChallenge === undefined) delete process.env.DISCORD_WEBHOOK_URL_CHALLENGE; else process.env.DISCORD_WEBHOOK_URL_CHALLENGE = oldChallenge;
   }
 });
 
 test('Discord通信失敗は成否不明として自動再投稿しない', async t => {
-  const oldUrl = process.env.DISCORD_WEBHOOK_URL;
-  process.env.DISCORD_WEBHOOK_URL = 'https://discord.example.test/webhook';
+  const oldUrl = process.env.DISCORD_WEBHOOK_URL_YUKSHI;
+  process.env.DISCORD_WEBHOOK_URL_YUKSHI = 'https://discord.example.test/webhook';
   try {
     let calls = 0;
     t.mock.method(globalThis, 'fetch', async () => { calls++; throw new Error('network error'); });
@@ -229,6 +236,51 @@ test('Discord通信失敗は成否不明として自動再投稿しない', asyn
     assert.equal(retry.discordStatus, '成否不明');
     assert.equal(calls, 1);
   } finally {
-    if (oldUrl === undefined) delete process.env.DISCORD_WEBHOOK_URL; else process.env.DISCORD_WEBHOOK_URL = oldUrl;
+    if (oldUrl === undefined) delete process.env.DISCORD_WEBHOOK_URL_YUKSHI; else process.env.DISCORD_WEBHOOK_URL_YUKSHI = oldUrl;
+  }
+});
+
+test('対象ディビジョンのWebhook未設定時は他のWebhookに送信しない', async t => {
+  const oldYukshi = process.env.DISCORD_WEBHOOK_URL_YUKSHI;
+  const oldChallenge = process.env.DISCORD_WEBHOOK_URL_CHALLENGE;
+  const oldLegacy = process.env.DISCORD_WEBHOOK_URL;
+  try {
+    process.env.DISCORD_WEBHOOK_URL = 'https://discord.example.test/legacy';
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: '12345' }));
+    for (const [division, missing, other] of [
+      ['yukshi', 'DISCORD_WEBHOOK_URL_YUKSHI', 'DISCORD_WEBHOOK_URL_CHALLENGE'],
+      ['challenge', 'DISCORD_WEBHOOK_URL_CHALLENGE', 'DISCORD_WEBHOOK_URL_YUKSHI']
+    ] as const) {
+      delete process.env[missing];
+      process.env[other] = 'https://discord.example.test/other';
+      const result = await postDiscord({ ...submission, division }, master, match);
+      assert.equal(result.status, '失敗');
+      assert.match(result.error, new RegExp(missing));
+    }
+    assert.equal(fetchMock.mock.callCount(), 0);
+  } finally {
+    if (oldYukshi === undefined) delete process.env.DISCORD_WEBHOOK_URL_YUKSHI; else process.env.DISCORD_WEBHOOK_URL_YUKSHI = oldYukshi;
+    if (oldChallenge === undefined) delete process.env.DISCORD_WEBHOOK_URL_CHALLENGE; else process.env.DISCORD_WEBHOOK_URL_CHALLENGE = oldChallenge;
+    if (oldLegacy === undefined) delete process.env.DISCORD_WEBHOOK_URL; else process.env.DISCORD_WEBHOOK_URL = oldLegacy;
+  }
+});
+
+test('エラー詳細に両ディビジョンのWebhook URLを含めない', async () => {
+  const oldYukshi = process.env.DISCORD_WEBHOOK_URL_YUKSHI;
+  const oldChallenge = process.env.DISCORD_WEBHOOK_URL_CHALLENGE;
+  const yukshi = 'https://discord.example.test/webhook';
+  const challenge = `${yukshi}/challenge`;
+  process.env.DISCORD_WEBHOOK_URL_YUKSHI = yukshi;
+  process.env.DISCORD_WEBHOOK_URL_CHALLENGE = challenge;
+  try {
+    const result = await runFollowUp(initial, submission, master, match, {
+      readFlags: async () => { throw new Error(`${yukshi} ${challenge}`); },
+      checkpoint: async () => {}
+    });
+    assert.doesNotMatch(result.error, /discord\.example\.test|challenge/);
+    assert.equal(result.error.match(/\[非表示\]/g)?.length, 2);
+  } finally {
+    if (oldYukshi === undefined) delete process.env.DISCORD_WEBHOOK_URL_YUKSHI; else process.env.DISCORD_WEBHOOK_URL_YUKSHI = oldYukshi;
+    if (oldChallenge === undefined) delete process.env.DISCORD_WEBHOOK_URL_CHALLENGE; else process.env.DISCORD_WEBHOOK_URL_CHALLENGE = oldChallenge;
   }
 });

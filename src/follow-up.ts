@@ -13,9 +13,11 @@ function message(error: unknown): string {
 
 function safeDetail(detail: string): string {
   let result = detail;
-  for (const secret of [process.env.API_GAS_SHARED_SECRET, process.env.API_GAS_WEBHOOK_URL, process.env.DISCORD_WEBHOOK_URL]) {
-    if (secret) result = result.replaceAll(secret, '[非表示]');
-  }
+  const secrets = [
+    process.env.API_GAS_SHARED_SECRET, process.env.API_GAS_WEBHOOK_URL,
+    process.env.DISCORD_WEBHOOK_URL_YUKSHI, process.env.DISCORD_WEBHOOK_URL_CHALLENGE
+  ].filter((secret): secret is string => Boolean(secret)).sort((a, b) => b.length - a.length);
+  for (const secret of secrets) result = result.replaceAll(secret, '[非表示]');
   return result.slice(0, 1000);
 }
 
@@ -109,7 +111,8 @@ export async function postDiscord(submission: SubmissionPayload, master: Submiss
   let url: string;
   let content: string;
   try {
-    const webhook = new URL(endpoint('DISCORD_WEBHOOK_URL'));
+    const key = submission.division === 'yukshi' ? 'DISCORD_WEBHOOK_URL_YUKSHI' : 'DISCORD_WEBHOOK_URL_CHALLENGE';
+    const webhook = new URL(endpoint(key));
     webhook.searchParams.set('wait', 'true');
     url = webhook.toString();
     content = discordContent(submission, master, match);
