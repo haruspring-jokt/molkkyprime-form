@@ -146,7 +146,7 @@ export async function processSubmission(
     };
     const match = scheduleFor(master, submission.division).find(item => item.gid === submission.matchId);
     if (!match) throw new Error('送信対象の試合が公式マスターデータから見つかりません。');
-    state = await runFollowUp(state, submission, master, match, {
+    state = await runFollowUp(state, submission, match, {
       readFlags: () => readFormFlags(submission.division),
       checkpoint: async next => {
         state = next;

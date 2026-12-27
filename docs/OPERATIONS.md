@@ -60,7 +60,7 @@
 - [ ] 管理シートのGASが行う後続処理と実行順序を確認（API GASでJSON更新後、Discord通知）
 - [ ] 伝達済みのAPI GAS Webアプリ・Secret Manager接続先を使用し、
       呼び出し権限・応答仕様・結果確認方法を確定
-- [ ] Discord速報のユクシ／チャレンジ別テンプレートを確認
+- [ ] Discord速報のユクシ／チャレンジ別埋め込み表示を実チャンネルで確認
 - [ ] ユクシ用・チャレンジ用Webhook URLをSecret Manager等へ設定し、各速報チャンネルとの対応を確認
 - [ ] `submissionId` による冪等性を確認（再実行でDiscordポストが重複しない）
 - [ ] 片方でもフラグOFF、またはフラグ読取失敗時にJSON更新・Discord投稿の両方が
