@@ -6,7 +6,7 @@
     "build": "tsc",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test dist/validation.test.js dist/result-row.test.js dist/submission-log.test.js"
+    "test": "npm run build && node --test dist/validation.test.js dist/result-row.test.js dist/submission-log.test.js dist/submission.test.js"
   },
   "repository": {
     "type": "git",

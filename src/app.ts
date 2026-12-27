@@ -29,8 +29,12 @@ const scoreSection = element<HTMLDivElement>('score-section');
 const scoreErrors = element<HTMLDivElement>('score-errors');
 const formErrors = element<HTMLDivElement>('form-errors');
 const dialog = element<HTMLDialogElement>('confirm');
+const completion = element<HTMLDialogElement>('complete');
+const sendButton = element<HTMLButtonElement>('send');
+const sendError = element<HTMLDivElement>('send-error');
 let meta: Meta;
 const scoreValues: string[][] = [];
+let submissionId: string | undefined;
 
 function options(select: HTMLSelectElement, items: [string, string][], placeholder: string, value = '') {
   select.replaceChildren(new Option(placeholder, ''), ...items.map(([id, label]) => new Option(label, id)));
@@ -198,7 +202,11 @@ division.addEventListener('change', () => { home.value = ''; away.value = ''; ma
 match.addEventListener('change', refreshPlayers);
 homeSets.addEventListener('change', refreshScores);
 awaySets.addEventListener('change', refreshScores);
-element<HTMLButtonElement>('back').addEventListener('click', () => dialog.close());
+element<HTMLButtonElement>('back').addEventListener('click', () => {
+  submissionId = undefined;
+  dialog.close();
+});
+element<HTMLButtonElement>('complete-close').addEventListener('click', () => completion.close());
 form.addEventListener('input', () => { formErrors.hidden = true; });
 form.addEventListener('change', () => { formErrors.hidden = true; });
 form.addEventListener('submit', event => {
@@ -215,6 +223,72 @@ form.addEventListener('submit', event => {
   element<HTMLDivElement>('summary').textContent =
     `送信者：${element<HTMLInputElement>('sender').value}\nメール：${element<HTMLInputElement>('email').value}\n試合：${matchLabel(selectedMatch()!)}\nホーム：${names(h)}\nアウェイ：${names(a)}\nセット：${homeSets.value} - ${awaySets.value}\n${points}\n備考：${element<HTMLTextAreaElement>('note').value || 'なし'}`;
   dialog.showModal();
+});
+
+sendButton.addEventListener('click', async () => {
+  if (sendButton.disabled) return;
+  submissionId ??= crypto.randomUUID();
+  sendButton.disabled = true;
+  sendButton.textContent = '送信中...';
+  sendError.hidden = true;
+  const selected = selectedMatch();
+  if (!selected) {
+    sendError.textContent = '試合を選択してください。';
+    sendError.hidden = false;
+    sendButton.disabled = false;
+    sendButton.textContent = '送信する';
+    return;
+  }
+  const payload = {
+    submissionId,
+    season: meta.season,
+    division: division.value,
+    matchId: selected.gid,
+    senderName: element<HTMLInputElement>('sender').value,
+    senderEmail: element<HTMLInputElement>('email').value,
+    homeSets: Number(homeSets.value),
+    awaySets: Number(awaySets.value),
+    sets: readScores(),
+    homePlayerIds: selectedPlayers('home'),
+    awayPlayerIds: selectedPlayers('away'),
+    note: element<HTMLTextAreaElement>('note').value
+  };
+  try {
+    const response = await fetch('/api/submissions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json() as {
+      receiptNumber?: string;
+      status?: string;
+      correction?: string;
+      sheetStatus?: string;
+      jsonStatus?: string;
+      discordStatus?: string;
+      message?: string;
+      error?: string;
+    };
+    if (!response.ok && response.status !== 202) {
+      throw new Error(result.error || '送信に失敗しました。');
+    }
+    element<HTMLDivElement>('completion-detail').textContent =
+      `受付番号：${result.receiptNumber ?? '確認中'}\n` +
+      `受付状態：${result.status ?? '確認中'}\n` +
+      `結果速報：${result.sheetStatus ?? '確認中'}\n` +
+      `JSON更新：${result.jsonStatus ?? '確認中'}\n` +
+      `Discord投稿：${result.discordStatus ?? '確認中'}` +
+      (result.message ? `\n備考：${result.message}` : '');
+    dialog.close();
+    completion.showModal();
+    submissionId = undefined;
+  } catch (error) {
+    sendError.textContent = error instanceof Error ? error.message : '送信に失敗しました。';
+    sendError.hidden = false;
+  } finally {
+    sendButton.disabled = false;
+    sendButton.textContent = '送信する';
+  }
 });
 
 for (const select of [homeSets, awaySets]) options(select, Array.from({ length: 6 }, (_, i) => [String(i), String(i)]), '選択');
