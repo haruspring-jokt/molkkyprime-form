@@ -24,8 +24,9 @@
       <p>ホームクラブの代表者が送信してください。アウェイクラブからの送信は不要です。</p>
       <p>試合前後の選手写真とスコアシート写真は、Discordの試合チャンネルへアップロードしてください。</p>
     </div>
-    <div class="notification is-warning is-light"><strong>画面検証用の仮実装です。</strong>
-      送信・シートへの書き込みはできません。表示される試合情報は公式サイトのJSONに基づきます。</div>
+    <div class="notification is-info is-light">
+      表示される試合・選手情報は公式サイトのマスターデータに基づきます。送信後、管理シートへの反映状況を表示します。
+    </div>
     <div id="load-error" class="notification is-danger is-light" hidden role="alert"></div>
     <form id="form">
       <section class="box">
@@ -60,7 +61,7 @@
             <p class="help">開催日時順に表示しています。終了済みの試合も選択できます。</p>
           </div>
         </div>
-        <div id="match-warning" class="notification is-warning is-light" hidden>公式サイト上では終了済みの試合です。訂正としての受付は仮実装では行えません。
+        <div id="match-warning" class="notification is-warning is-light" hidden>公式サイト上では終了済みの試合です。送信内容は訂正として受付されます。
         </div>
       </section>
       <section class="box">
@@ -102,9 +103,16 @@
     <div class="modal-content-box">
       <h2 class="title is-4">入力内容の確認</h2>
       <div id="summary"></div>
-      <p class="help">仮実装のため、送信ボタンは利用できません。</p>
+      <div id="send-error" class="notification is-danger is-light" role="alert" hidden></div>
       <div class="buttons mt-5"><button id="back" class="button" type="button">入力に戻る</button><button
-          class="button is-primary has-text-light" type="button" disabled>送信できません</button></div>
+          id="send" class="button is-primary has-text-light" type="button">送信する</button></div>
+    </div>
+  </dialog>
+  <dialog id="complete">
+    <div class="modal-content-box">
+      <h2 class="title is-4">受付結果</h2>
+      <div id="completion-detail" class="completion-detail"></div>
+      <div class="buttons mt-5"><button id="complete-close" class="button is-primary has-text-light" type="button">閉じる</button></div>
     </div>
   </dialog>
   <footer class="footer">

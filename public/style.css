@@ -25,4 +25,5 @@ body { background: var(--bulma-scheme-main); color: var(--bulma-text); min-heigh
 #score-errors { color: var(--bulma-danger-30); }
 .submit-button { min-width: 240px; } dialog { border: 0; border-radius: 10px; padding: 1.5rem; width: min(94vw, 600px); max-height: 85vh; } dialog::backdrop { background: #0009; } #summary { white-space: pre-wrap; overflow-wrap: anywhere; }
 [hidden] { display: none !important; } .footer { padding: 2rem 1rem; font-size: .8rem; }
+.completion-detail { white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .content-area { padding-top: 1.5rem; } .score-row { grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1fr); } }
