@@ -61,7 +61,7 @@
 - [ ] 伝達済みのAPI GAS Webアプリ・Secret Manager接続先を使用し、
       呼び出し権限・応答仕様・結果確認方法を確定
 - [ ] Discord速報のユクシ／チャレンジ別テンプレートを確認
-- [ ] チャレンジ用Webhook URLをSecret Manager等へ設定
+- [ ] ユクシ用・チャレンジ用Webhook URLをSecret Manager等へ設定し、各速報チャンネルとの対応を確認
 - [ ] `submissionId` による冪等性を確認（再実行でDiscordポストが重複しない）
 - [ ] 片方でもフラグOFF、またはフラグ読取失敗時にJSON更新・Discord投稿の両方が
       スキップされ、受付ログへ記録されることを確認
@@ -71,9 +71,11 @@
 
 ### 設定と失敗時の対応
 
-- `API_GAS_WEBHOOK_URL`、`API_GAS_SHARED_SECRET`、`DISCORD_WEBHOOK_URL` を
+- `API_GAS_WEBHOOK_URL`、`API_GAS_SHARED_SECRET`、
+  `DISCORD_WEBHOOK_URL_YUKSHI`、`DISCORD_WEBHOOK_URL_CHALLENGE` を
   環境変数として設定し、共有シークレットとWebhook URLはSecret Managerから注入する。
-  実行サービスアカウントに必要なシークレットの参照権限を付ける。
+  Discordの2つのURLはそれぞれユクシ用・チャレンジ用速報チャンネルに対応する。
+  旧 `DISCORD_WEBHOOK_URL` は使用しない。実行サービスアカウントに必要なシークレットの参照権限を付ける。
 - GASへ `secret` と `submissionId` をJSONでPOSTする。GAS側の
   `GAS_SHARED_SECRET` と共有シークレットが一致し、`uploadAllfiles()` が
   6種のJSONを更新することを本番切替前に確認する。応答の `ok` と
