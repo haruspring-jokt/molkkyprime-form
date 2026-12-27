@@ -1,0 +1,15 @@
+{
+  "hosting": {
+    "site": "molkkyprime-form",
+    "public": "public",
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "molkkyprime-form",
+          "region": "asia-northeast1"
+        }
+      }
+    ]
+  }
+}
